@@ -1,0 +1,51 @@
+if hexo-config('css_prefix')
+  @import 'nib'
+
+@import '_third-party/normalize.min.css'
+// project
+@import 'var'
+@import '_global/*'
+@import '_highlight/highlight'
+@import '_page/*'
+@import '_layout/*'
+@import '_tags/*'
+@import '_mode/*'
+
+// search
+@import '_search/index'
+/* Custom: minimalist white header */
+#page-header.full_page {
+  background: #ffffff !important;
+  background-image: none !important;
+  height: 300px !important;
+}
+
+#page-header.full_page #site-title {
+  color: #333333 !important;
+}
+
+/* Custom: minimalist white navigation */
+#nav {
+  background: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: none !important;
+}
+
+#nav a,
+#nav #site-name {
+  color: #333333 !important;
+}
+
+#nav a:hover {
+  color: #888888 !important;
+}
+/* Reading progress bar */
+#reading-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0;
+  background: #49b1f5;
+  z-index: 99999;
+  transition: width 0.1s ease;
+}
