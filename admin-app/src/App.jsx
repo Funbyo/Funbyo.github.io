@@ -31,7 +31,85 @@ function App() {
     sessionStorage.getItem('funbyo_admin_token')
   )
   const [loginError, setLoginError] = useState('')
+  const [siteConfig, setSiteConfig] = useState('')
+  const [configSha, setConfigSha] = useState('')
+  const [configLoading, setConfigLoading] = useState(false)
+  const [configSaving, setConfigSaving] = useState(false)
+  const [configMessage, setConfigMessage] = useState('')
+  const loadSiteConfig = async () => {
+  if (!sessionToken) return
 
+  setConfigLoading(true)
+  setConfigMessage('')
+
+  try {
+    const response = await fetch(
+      'https://funbyo-admin-auth.dfj1116.workers.dev/repo/config',
+      {
+        headers: {
+          Authorization: `Bearer ${sessionToken}`
+        }
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || '读取配置失败')
+    }
+
+    setSiteConfig(data.content)
+    setConfigSha(data.sha)
+  } catch (error) {
+    setConfigMessage(`读取失败：${error.message}`)
+  } finally {
+    setConfigLoading(false)
+  }
+}
+useEffect(() => {
+  if (active === '网站设置' && isAuthenticated) {
+    loadSiteConfig()
+  }
+}, [active, isAuthenticated])
+const saveSiteConfig = async () => {
+  if (!sessionToken || !configSha) {
+    setConfigMessage('缺少登录凭证或文件版本信息，请重新读取配置。')
+    return
+  }
+
+  setConfigSaving(true)
+  setConfigMessage('')
+
+  try {
+    const response = await fetch(
+      'https://funbyo-admin-auth.dfj1116.workers.dev/repo/config',
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`
+        },
+        body: JSON.stringify({
+          content: siteConfig,
+          sha: configSha
+        })
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || '保存失败')
+    }
+
+    setConfigSha(data.sha)
+    setConfigMessage('保存成功！配置已提交到 GitHub。')
+  } catch (error) {
+    setConfigMessage(`保存失败：${error.message}`)
+  } finally {
+    setConfigSaving(false)
+  }
+}
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1))
     const ticket = params.get('ticket')
@@ -318,6 +396,61 @@ function App() {
                 </button>
               </section>
             </>
+          ) : active === '网站设置' ? (
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>网站配置</h2>
+                  <p>编辑博客根目录下的 _config.yml 文件</p>
+                </div>
+                <button
+                  className="text-button"
+                  onClick={loadSiteConfig}
+                  disabled={configLoading || configSaving}
+                >
+                  {configLoading ? '读取中...' : '重新读取'}
+                </button>
+              </div>
+
+              {configMessage && (
+                <p>{configMessage}</p>
+              )}
+
+              {configLoading ? (
+                <p>正在从 GitHub 读取配置...</p>
+              ) : (
+                <>
+                  <textarea
+                    value={siteConfig}
+                    onChange={event => setSiteConfig(event.target.value)}
+                    spellCheck={false}
+                    rows={24}
+                    style={{
+                      width: '100%',
+                      padding: '14px',
+                      border: '1px solid var(--border-color, #ddd)',
+                      borderRadius: '8px',
+                      fontFamily: 'Consolas, monospace',
+                      fontSize: '13px',
+                      lineHeight: 1.6,
+                      resize: 'vertical',
+                      boxSizing: 'border-box'
+                    }}
+                    placeholder="配置内容将在这里显示..."
+                  />
+
+                  <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      className="primary-button"
+                      onClick={saveSiteConfig}
+                      disabled={configSaving || configLoading || !configSha}
+                    >
+                      {configSaving ? '保存中...' : '保存网站配置'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
           ) : (
             <section className="panel placeholder-panel">
               <div className="placeholder-icon">
