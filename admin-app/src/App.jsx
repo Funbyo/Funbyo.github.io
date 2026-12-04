@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from 'react'
+import { parseDocument } from 'yaml'
 import {
   LayoutDashboard, FileText, Image, UserRound, Link,
   Settings, LogOut, Search, Bell, Plus, ArrowUpRight,
@@ -37,6 +38,87 @@ function App() {
   const [configSaving, setConfigSaving] = useState(false)
   const [configMessage, setConfigMessage] = useState('')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  // 个人资料管理
+  const [profile, setProfile] = useState({
+    title: '',
+    author: '',
+    subtitle: '',
+    description: '',
+    avatar: '',
+    bio: ''
+  })
+
+  const [profileSiteYaml, setProfileSiteYaml] = useState('')
+  const [profileThemeYaml, setProfileThemeYaml] = useState('')
+  const [profileSiteSha, setProfileSiteSha] = useState('')
+  const [profileThemeSha, setProfileThemeSha] = useState('')
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileMessage, setProfileMessage] = useState('')
+
+  const loadProfile = async () => {
+    if (!sessionToken) return
+
+    setProfileLoading(true)
+    setProfileMessage('')
+
+    try {
+      const baseUrl = 'https://funbyo-admin-auth.dfj1116.workers.dev'
+
+      const [siteResponse, themeResponse] = await Promise.all([
+        fetch(`${baseUrl}/repo/config`, {
+          headers: {
+            Authorization: `Bearer ${sessionToken}`
+          }
+        }),
+        fetch(`${baseUrl}/repo/theme-config`, {
+          headers: {
+            Authorization: `Bearer ${sessionToken}`
+          }
+        })
+      ])
+
+      const [siteData, themeData] = await Promise.all([
+        siteResponse.json(),
+        themeResponse.json()
+      ])
+
+      if (!siteResponse.ok || !siteData.success) {
+        throw new Error(siteData.message || '读取网站配置失败')
+      }
+
+      if (!themeResponse.ok || !themeData.success) {
+        throw new Error(themeData.message || '读取主题配置失败')
+      }
+
+      const siteDoc = parseDocument(siteData.content)
+      const themeDoc = parseDocument(themeData.content)
+
+      const avatar = themeDoc.get('avatar')
+      const aside = themeDoc.get('aside')
+      const cardAuthor = aside?.get('card_author')
+
+      setProfile({
+        title: siteDoc.get('title') || '',
+        author: siteDoc.get('author') || '',
+        subtitle: siteDoc.get('subtitle') || '',
+        description: siteDoc.get('description') || '',
+        avatar: avatar?.get('img') || '',
+        bio: cardAuthor?.get('description') || ''
+      })
+
+      setProfileSiteYaml(siteData.content)
+      setProfileThemeYaml(themeData.content)
+      setProfileSiteSha(siteData.sha)
+      setProfileThemeSha(themeData.sha)
+
+      setProfileMessage('个人资料读取成功。')
+    } catch (error) {
+      setProfileMessage(`读取失败：${error.message}`)
+    } finally {
+      setProfileLoading(false)
+    }
+  }
   const loadSiteConfig = async () => {
   if (!sessionToken) return
 
@@ -72,7 +154,87 @@ useEffect(() => {
     loadSiteConfig()
   }
 }, [active, isAuthenticated])
-const saveSiteConfig = async () => {
+  useEffect(() => {
+    if (active === '个人资料' && isAuthenticated) {
+      loadProfile()
+    }
+  }, [active, isAuthenticated])
+
+  const saveProfile = async () => {
+    if (!sessionToken || !profileSiteSha || !profileThemeSha) {
+      setProfileMessage('请先重新读取个人资料。')
+      return
+    }
+
+    setProfileSaving(true)
+    setProfileMessage('')
+
+    try {
+      const siteDoc = parseDocument(profileSiteYaml)
+      const themeDoc = parseDocument(profileThemeYaml)
+
+      siteDoc.set('title', profile.title)
+      siteDoc.set('author', profile.author)
+      siteDoc.set('subtitle', profile.subtitle)
+      siteDoc.set('description', profile.description)
+
+      themeDoc.get('avatar').set('img', profile.avatar)
+      themeDoc.get('aside').get('card_author').set('description', profile.bio)
+
+      const baseUrl = 'https://funbyo-admin-auth.dfj1116.workers.dev'
+
+      const siteResponse = await fetch(`${baseUrl}/repo/config`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`
+        },
+        body: JSON.stringify({
+          content: siteDoc.toString(),
+          sha: profileSiteSha
+        })
+      })
+
+      const siteData = await siteResponse.json()
+
+      if (!siteResponse.ok || !siteData.success) {
+        throw new Error(siteData.message || '保存网站资料失败')
+      }
+
+      setProfileSiteSha(siteData.sha)
+      setProfileSiteYaml(siteDoc.toString())
+
+      const themeResponse = await fetch(`${baseUrl}/repo/theme-config`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`
+        },
+        body: JSON.stringify({
+          content: themeDoc.toString(),
+          sha: profileThemeSha
+        })
+      })
+
+      const themeData = await themeResponse.json()
+
+      if (!themeResponse.ok || !themeData.success) {
+        throw new Error(
+          `网站资料已保存，但主题资料保存失败：${themeData.message || '未知错误'}`
+        )
+      }
+
+      setProfileThemeSha(themeData.sha)
+      setProfileThemeYaml(themeDoc.toString())
+
+      setProfileMessage('个人资料已成功保存到 GitHub！')
+    } catch (error) {
+      setProfileMessage(`保存失败：${error.message}`)
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+  const saveSiteConfig = async () => {
   if (!sessionToken || !configSha) {
     setConfigMessage('缺少登录凭证或文件版本信息，请重新读取配置。')
     return
@@ -447,6 +609,119 @@ const saveSiteConfig = async () => {
                       disabled={configSaving || configLoading || !configSha}
                     >
                       {configSaving ? '保存中...' : '保存网站配置'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          ) : active === '个人资料' ? (
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>个人资料</h2>
+                  <p>修改博客标题、作者信息、头像和个人简介</p>
+                </div>
+                <button
+                  className="text-button"
+                  onClick={loadProfile}
+                  disabled={profileLoading || profileSaving}
+                >
+                  {profileLoading ? '读取中...' : '重新读取'}
+                </button>
+              </div>
+
+              {profileMessage && (
+                <p>{profileMessage}</p>
+              )}
+
+              {profileLoading ? (
+                <p>正在从 GitHub 读取个人资料...</p>
+              ) : (
+                <>
+                  <div style={{ display: 'grid', gap: '18px' }}>
+                    <label>
+                      <strong>博客标题</strong>
+                      <input
+                        value={profile.title}
+                        onChange={event => setProfile({ ...profile, title: event.target.value })}
+                        placeholder="例如：Funbyo"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>作者名称</strong>
+                      <input
+                        value={profile.author}
+                        onChange={event => setProfile({ ...profile, author: event.target.value })}
+                        placeholder="你的作者名称"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>博客副标题</strong>
+                      <input
+                        value={profile.subtitle}
+                        onChange={event => setProfile({ ...profile, subtitle: event.target.value })}
+                        placeholder="介绍一下你的博客"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>网站描述</strong>
+                      <textarea
+                        value={profile.description}
+                        onChange={event => setProfile({ ...profile, description: event.target.value })}
+                        rows={3}
+                        placeholder="网站描述"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>头像图片地址</strong>
+                      <input
+                        value={profile.avatar}
+                        onChange={event => setProfile({ ...profile, avatar: event.target.value })}
+                        placeholder="/img/avatar.png"
+                      />
+                    </label>
+
+                    {profile.avatar && (
+                      <div>
+                        <strong>头像预览</strong>
+                        <div style={{ marginTop: '10px' }}>
+                          <img
+                            src={profile.avatar}
+                            alt="头像预览"
+                            style={{
+                              width: '88px',
+                              height: '88px',
+                              borderRadius: '50%',
+                              objectFit: 'cover',
+                              border: '1px solid var(--border-color, #ddd)'
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <label>
+                      <strong>个人简介</strong>
+                      <textarea
+                        value={profile.bio}
+                        onChange={event => setProfile({ ...profile, bio: event.target.value })}
+                        rows={4}
+                        placeholder="介绍一下自己"
+                      />
+                    </label>
+                  </div>
+
+                  <div style={{ marginTop: '22px', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      className="primary-button"
+                      onClick={saveProfile}
+                      disabled={profileSaving || profileLoading || !profileSiteSha || !profileThemeSha}
+                    >
+                      {profileSaving ? '保存中...' : '保存个人资料'}
                     </button>
                   </div>
                 </>
