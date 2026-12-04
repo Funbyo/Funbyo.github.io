@@ -1,0 +1,237 @@
+
+import { useState } from 'react'
+import {
+  LayoutDashboard, FileText, Image, UserRound, Link,
+  Settings, LogOut, Search, Bell, Plus, ArrowUpRight,
+  Eye, Clock3, Menu, X, ChevronRight, ExternalLink
+} from 'lucide-react'
+import './App.css'
+
+const initialPosts = [
+  { title: '我的第一篇博客', category: '大学生活', date: '2026-12-03', status: '已发布' },
+  { title: '开始学习 Python', category: '技术探索', date: '2026-12-02', status: '已发布' },
+  { title: '关于我的大学生活', category: '日常思考', date: '2026-11-28', status: '草稿' },
+]
+
+const navigation = [
+  { name: '仪表盘', icon: LayoutDashboard },
+  { name: '文章管理', icon: FileText },
+  { name: '图片管理', icon: Image },
+  { name: '个人资料', icon: UserRound },
+  { name: '外链管理', icon: Link },
+  { name: '网站设置', icon: Settings },
+]
+
+function App() {
+  const [active, setActive] = useState('仪表盘')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [posts] = useState(initialPosts)
+  const [previewMode, setPreviewMode] = useState(false)
+
+  // 未进入预览模式时，显示登录页面
+  if (!previewMode) {
+    return (
+      <div className="login-page">
+        <div className="login-card">
+          <div className="login-logo">F</div>
+          <div className="login-brand">Funbyo</div>
+          <div className="login-subtitle">PERSONAL BLOG ADMINISTRATION</div>
+
+          <h1>欢迎回来</h1>
+          <p>登录以管理你的个人博客</p>
+
+          <button className="github-login" disabled>
+            <span>◉</span>
+            使用 GitHub 登录
+          </button>
+
+          <div className="login-hint">
+            GitHub OAuth 尚未配置
+          </div>
+
+          <button
+            className="preview-login"
+            onClick={() => setPreviewMode(true)}
+          >
+            预览管理后台
+          </button>
+
+          <div className="login-footer">
+            © 2026 Funbyo · Personal Blog
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const Sidebar = () => (
+    <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
+      <div className="brand">
+        <div className="brand-logo">F</div>
+        <div>
+          <div className="brand-name">Funbyo</div>
+          <div className="brand-subtitle">ADMIN PANEL</div>
+        </div>
+        <button className="mobile-close" onClick={() => setMobileOpen(false)}><X size={19}/></button>
+      </div>
+
+      <div className="nav-label">工作空间</div>
+      <nav>
+        {navigation.map(item => {
+          const Icon = item.icon
+          return (
+            <button
+              key={item.name}
+              className={`nav-item ${active === item.name ? 'active' : ''}`}
+              onClick={() => {
+                setActive(item.name)
+                setMobileOpen(false)
+              }}
+            >
+              <Icon size={18}/>
+              <span>{item.name}</span>
+              {active === item.name && <ChevronRight size={15} className="nav-arrow"/>}
+            </button>
+          )
+        })}
+      </nav>
+
+      <div className="sidebar-bottom">
+        <div className="profile-mini">
+          <div className="avatar">F</div>
+          <div className="profile-info">
+            <strong>Funbyo</strong>
+            <span>管理员</span>
+          </div>
+          <Settings size={17}/>
+        </div>
+        <a href="https://funbyo.github.io/" target="_blank" rel="noreferrer" className="site-link">
+          <ExternalLink size={16}/> 查看博客
+        </a>
+      </div>
+    </aside>
+  )
+
+  return (
+    <div className="app-shell">
+      <Sidebar/>
+      {mobileOpen && <div className="mobile-overlay" onClick={() => setMobileOpen(false)}/>}
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="mobile-menu" onClick={() => setMobileOpen(true)}><Menu size={21}/></button>
+            <div className="breadcrumb">工作空间 <ChevronRight size={14}/> <strong>{active}</strong></div>
+          </div>
+          <div className="topbar-right">
+            <a href="https://funbyo.github.io/" target="_blank" rel="noreferrer" className="view-site">
+              <Eye size={16}/> 访问博客 <ArrowUpRight size={14}/>
+            </a>
+            <button className="icon-button" aria-label="通知"><Bell size={18}/></button>
+            <div className="top-avatar">F</div>
+          </div>
+        </header>
+
+        <div className="content">
+          <div className="welcome-row">
+            <div>
+              <div className="eyebrow">PERSONAL BLOG MANAGEMENT</div>
+              <h1>{active === '仪表盘' ? '欢迎回来！' : active}</h1>
+              <p>管理你的博客内容，记录每一次成长。</p>
+            </div>
+            <button className="primary-button" onClick={() => setActive('文章管理')}>
+              <Plus size={17}/> 新建文章
+            </button>
+          </div>
+
+          {active === '仪表盘' ? (
+            <>
+              <section className="stats-grid">
+                <div className="stat-card">
+                  <div className="stat-top"><span>文章总数</span><FileText size={19}/></div>
+                  <div className="stat-number">03</div>
+                  <div className="stat-foot">包含已发布文章与草稿</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top"><span>已发布</span><Eye size={19}/></div>
+                  <div className="stat-number">02</div>
+                  <div className="stat-foot">公开展示的文章</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top"><span>草稿</span><Clock3 size={19}/></div>
+                  <div className="stat-number">01</div>
+                  <div className="stat-foot">尚未发布的内容</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-top"><span>博客访问</span><ArrowUpRight size={19}/></div>
+                  <div className="stat-number">—</div>
+                  <div className="stat-foot">尚未接入访问统计</div>
+                </div>
+              </section>
+
+              <section className="panel">
+                <div className="panel-heading">
+                  <div><h2>最近文章</h2><p>查看和管理最近编辑的内容</p></div>
+                  <button className="text-button" onClick={() => setActive('文章管理')}>全部文章 <ChevronRight size={15}/></button>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>文章标题</th><th>分类</th><th>更新时间</th><th>状态</th><th></th></tr></thead>
+                    <tbody>
+                      {posts.map(post => (
+                        <tr key={post.title}>
+                          <td className="post-title">{post.title}</td>
+                          <td>{post.category}</td>
+                          <td>{post.date}</td>
+                          <td><span className={`status ${post.status === '草稿' ? 'draft' : ''}`}>{post.status}</span></td>
+                          <td><button className="more-button" aria-label="更多">···</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="quick-grid">
+                <button className="quick-card" onClick={() => setActive('文章管理')}>
+                  <div className="quick-icon"><FileText size={20}/></div>
+                  <strong>写一篇新文章</strong>
+                  <span>记录新的想法与经历</span>
+                  <ArrowUpRight size={17} className="quick-arrow"/>
+                </button>
+                <button className="quick-card" onClick={() => setActive('个人资料')}>
+                  <div className="quick-icon"><UserRound size={20}/></div>
+                  <strong>更新个人资料</strong>
+                  <span>修改头像、简介与昵称</span>
+                  <ArrowUpRight size={17} className="quick-arrow"/>
+                </button>
+                <button className="quick-card" onClick={() => setActive('图片管理')}>
+                  <div className="quick-icon"><Image size={20}/></div>
+                  <strong>管理图片</strong>
+                  <span>整理头像与文章封面</span>
+                  <ArrowUpRight size={17} className="quick-arrow"/>
+                </button>
+              </section>
+            </>
+          ) : (
+            <section className="panel placeholder-panel">
+              <div className="placeholder-icon">
+                {(() => {
+                  const Icon = navigation.find(item => item.name === active)?.icon || Settings
+                  return <Icon size={28}/>
+                })()}
+              </div>
+              <h2>{active}</h2>
+              <p>这个模块的界面将在后续步骤中逐步实现。</p>
+              <span className="coming-soon">COMING SOON</span>
+            </section>
+          )}
+
+          <footer>© 2026 Funbyo · Built for personal use</footer>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default App
