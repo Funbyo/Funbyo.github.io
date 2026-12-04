@@ -36,6 +36,7 @@ function App() {
   const [configLoading, setConfigLoading] = useState(false)
   const [configSaving, setConfigSaving] = useState(false)
   const [configMessage, setConfigMessage] = useState('')
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
   const loadSiteConfig = async () => {
   if (!sessionToken) return
 
@@ -144,7 +145,7 @@ const saveSiteConfig = async () => {
         setLoginError('登录验证失败，请重新登录。')
       })
   }, [])
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  
 
   useEffect(() => {
     if (!sessionToken) {
