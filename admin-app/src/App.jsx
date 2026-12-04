@@ -26,7 +26,16 @@ const navigation = [
 function App() {
   const [active, setActive] = useState('仪表盘')
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [posts] = useState(initialPosts)
+    // 文章管理
+  const [posts, setPosts] = useState([])
+  const [postsLoading, setPostsLoading] = useState(false)
+  const [postsMessage, setPostsMessage] = useState('')
+  const [editingPost, setEditingPost] = useState(null)
+  const [postSaving, setPostSaving] = useState(false)
+  const [postTitle, setPostTitle] = useState('')
+  const [postContent, setPostContent] = useState('')
+  const [postFilename, setPostFilename] = useState('')
+  const [postSha, setPostSha] = useState('')
   const [previewMode, setPreviewMode] = useState(false)
   const [sessionToken, setSessionToken] = useState(
     sessionStorage.getItem('funbyo_admin_token')
@@ -55,6 +64,212 @@ function App() {
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileSaving, setProfileSaving] = useState(false)
   const [profileMessage, setProfileMessage] = useState('')
+
+
+  // 读取 GitHub 中的真实文章
+  const loadPosts = async () => {
+    if (!sessionToken) return
+
+    setPostsLoading(true)
+    setPostsMessage('')
+
+    try {
+      const baseUrl = 'https://funbyo-admin-auth.dfj1116.workers.dev'
+
+      // 第一步：获取文章文件列表
+      const listResponse = await fetch(`${baseUrl}/repo/posts`, {
+        headers: {
+          Authorization: `Bearer ${sessionToken}`
+        }
+      })
+
+      const listData = await listResponse.json()
+
+      if (!listResponse.ok || !listData.success) {
+        throw new Error(listData.error || '获取文章列表失败')
+      }
+
+      // 第二步：逐篇读取 Markdown 正文
+      const loadedPosts = await Promise.all(
+        listData.posts.map(async item => {
+          const response = await fetch(
+            `${baseUrl}/repo/post?filename=${encodeURIComponent(item.filename)}`,
+            {
+              headers: {
+                Authorization: `Bearer ${sessionToken}`
+              }
+            }
+          )
+
+          const data = await response.json()
+
+          if (!response.ok || !data.success) {
+            throw new Error(`读取 ${item.filename} 失败`)
+          }
+
+          // 提取 Markdown Front Matter
+          const match = data.content.match(
+            /^---\s*\r?\n([\s\S]*?)\r?\n---/
+          )
+
+          let metadata = {}
+
+          if (match) {
+            const doc = parseDocument(match[1])
+            metadata = doc.toJS() || {}
+          }
+
+          // 解析文章分类
+          const categories = metadata.categories || metadata.category || []
+          const category = Array.isArray(categories)
+            ? categories.join(' / ')
+            : String(categories || '未分类')
+
+          // 解析文章日期
+          const rawDate = metadata.date
+          const date = rawDate instanceof Date
+            ? rawDate.toISOString().slice(0, 10)
+            : String(rawDate || '').slice(0, 10)
+
+          return {
+            filename: item.filename,
+            sha: data.sha,
+            title: metadata.title || item.filename.replace(/\.md$/, ''),
+            category,
+            date,
+            status: metadata.draft === true ? '草稿' : '已发布',
+            size: item.size
+          }
+        })
+      )
+
+      // 按日期倒序排列
+      loadedPosts.sort((a, b) => b.date.localeCompare(a.date))
+
+      setPosts(loadedPosts)
+      setPostsMessage(`成功读取 ${loadedPosts.length} 篇文章。`)
+
+    } catch (error) {
+      setPostsMessage(`读取文章失败：${error.message}`)
+    } finally {
+      setPostsLoading(false)
+    }
+  }
+
+  // 新建文章
+  const openNewPost = () => {
+    setEditingPost('new')
+    setPostTitle('')
+    setPostFilename('')
+    setPostSha('')
+    setPostContent(`---
+title: 
+date: ${new Date().toISOString().slice(0, 10)} 00:00:00
+categories:
+  - 未分类
+tags:
+---
+
+# 新文章
+
+在这里开始写作...
+`)
+    setPostsMessage('')
+  }  
+
+  // 读取已有文章
+  const openEditPost = async (post) => {
+    if (!sessionToken) return
+
+    setPostSaving(true)
+    setPostsMessage('')
+
+    try {
+      const response = await fetch(
+        `https://funbyo-admin-auth.dfj1116.workers.dev/repo/post?filename=${encodeURIComponent(post.filename)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${sessionToken}`
+          }
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || '读取文章失败')
+      }
+
+      setEditingPost('edit')
+      setPostTitle(post.title)
+      setPostFilename(post.filename)
+      setPostSha(data.sha)
+      setPostContent(data.content)
+    } catch (error) {
+      setPostsMessage(`打开文章失败：${error.message}`)
+    } finally {
+      setPostSaving(false)
+    }
+  }
+
+  // 保存文章到 GitHub
+  const savePost = async () => {
+    if (!sessionToken) return
+
+    if (!postFilename.trim()) {
+      setPostsMessage('请填写文章文件名。')
+      return
+    }
+
+    if (!postFilename.trim().endsWith('.md')) {
+      setPostsMessage('文章文件名必须以 .md 结尾。')
+      return
+    }
+
+    if (!postContent.trim()) {
+      setPostsMessage('文章内容不能为空。')
+      return
+    }
+
+    setPostSaving(true)
+    setPostsMessage('')
+
+    try {
+      const isNew = editingPost === 'new'
+
+      const response = await fetch(
+        `https://funbyo-admin-auth.dfj1116.workers.dev/repo/post`,
+        {
+          method: isNew ? 'POST' : 'PUT',
+          headers: {
+            Authorization: `Bearer ${sessionToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            filename: postFilename.trim(),
+            content: postContent,
+            ...(isNew ? {} : { sha: postSha })
+          })
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || '保存文章失败')
+      }
+
+      setPostsMessage('文章保存成功。')
+      setEditingPost(null)
+      setPostSha('')
+      await loadPosts()
+
+    } catch (error) {
+      setPostsMessage(`保存失败：${error.message}`)
+    } finally {
+      setPostSaving(false)
+    }
+  }
 
   const loadProfile = async () => {
     if (!sessionToken) return
@@ -157,6 +372,15 @@ useEffect(() => {
   useEffect(() => {
     if (active === '个人资料' && isAuthenticated) {
       loadProfile()
+    }
+  }, [active, isAuthenticated])
+    // 进入仪表盘或文章管理时，自动读取真实文章
+  useEffect(() => {
+    if (
+      (active === '仪表盘' || active === '文章管理') &&
+      isAuthenticated
+    ) {
+      loadPosts()
     }
   }, [active, isAuthenticated])
 
@@ -495,17 +719,21 @@ useEffect(() => {
               <section className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-top"><span>文章总数</span><FileText size={19}/></div>
-                  <div className="stat-number">03</div>
+                  <div className="stat-number">{posts.length.toString().padStart(2, '0')}</div>
                   <div className="stat-foot">包含已发布文章与草稿</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-top"><span>已发布</span><Eye size={19}/></div>
-                  <div className="stat-number">02</div>
+                  <div className="stat-number">
+  {posts.filter(post => post.status === '已发布').length.toString().padStart(2, '0')}
+</div>
                   <div className="stat-foot">公开展示的文章</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-top"><span>草稿</span><Clock3 size={19}/></div>
-                  <div className="stat-number">01</div>
+                  <div className="stat-number">
+  {posts.filter(post => post.status === '草稿').length.toString().padStart(2, '0')}
+</div>
                   <div className="stat-foot">尚未发布的内容</div>
                 </div>
                 <div className="stat-card">
@@ -517,22 +745,57 @@ useEffect(() => {
 
               <section className="panel">
                 <div className="panel-heading">
-                  <div><h2>最近文章</h2><p>查看和管理最近编辑的内容</p></div>
-                  <button className="text-button" onClick={() => setActive('文章管理')}>全部文章 <ChevronRight size={15}/></button>
+                  <div>
+                    <h2>最近文章</h2>
+                    <p>查看和管理最近编辑的内容</p>
+                  </div>
+                  <div className="panel-actions">
+                    <button
+                      className="text-button"
+                      onClick={loadPosts}
+                      disabled={postsLoading}
+                    >
+                      {postsLoading ? '刷新中...' : '刷新'}
+                    </button>
+                    <button
+                      className="text-button"
+                      onClick={() => setActive('文章管理')}
+                    >
+                      全部文章 <ChevronRight size={15}/>
+                    </button>
+                  </div>
                 </div>
                 <div className="table-wrap">
                   <table>
                     <thead><tr><th>文章标题</th><th>分类</th><th>更新时间</th><th>状态</th><th></th></tr></thead>
                     <tbody>
-                      {posts.map(post => (
-                        <tr key={post.title}>
-                          <td className="post-title">{post.title}</td>
-                          <td>{post.category}</td>
-                          <td>{post.date}</td>
-                          <td><span className={`status ${post.status === '草稿' ? 'draft' : ''}`}>{post.status}</span></td>
-                          <td><button className="more-button" aria-label="更多">···</button></td>
+                      {postsLoading ? (
+                        <tr>
+                          <td colSpan="5" className="empty-state">正在读取文章...</td>
                         </tr>
-                      ))}
+                      ) : posts.length === 0 ? (
+                        <tr>
+                          <td colSpan="5" className="empty-state">
+                            {postsMessage || '暂无文章'}
+                          </td>
+                        </tr>
+                      ) : (
+                        posts.slice(0, 5).map(post => (
+                          <tr key={post.filename}>
+                            <td className="post-title">{post.title}</td>
+                            <td>{post.category}</td>
+                            <td>{post.date || '—'}</td>
+                            <td>
+                              <span className={`status ${post.status === '草稿' ? 'draft' : ''}`}>
+                                {post.status}
+                              </span>
+                            </td>
+                            <td>
+                              <button className="more-button" aria-label="更多">···</button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -610,6 +873,155 @@ useEffect(() => {
                     >
                       {configSaving ? '保存中...' : '保存网站配置'}
                     </button>
+                  </div>
+                </>
+              )}
+            </section>
+
+          ) : active === '文章管理' ? (
+            <section className="panel">
+              {editingPost ? (
+                <>
+                  <div className="panel-heading">
+                    <div>
+                      <h2>{editingPost === 'new' ? '新建文章' : '编辑文章'}</h2>
+                      <p>编辑 Markdown 文件并保存到 GitHub</p>
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => setEditingPost(null)}
+                      disabled={postSaving}
+                    >
+                      返回列表
+                    </button>
+                  </div>
+
+                  {postsMessage && <p>{postsMessage}</p>}
+
+                  <div style={{ display: 'grid', gap: '18px' }}>
+                    <label>
+                      <strong>文章文件名</strong>
+                      <input
+                        value={postFilename}
+                        onChange={event => setPostFilename(event.target.value)}
+                        placeholder="例如：my-first-post.md"
+                        disabled={editingPost === 'edit'}
+                      />
+                    </label>
+
+                    <label>
+                      <strong>Markdown 正文</strong>
+                      <textarea
+                        value={postContent}
+                        onChange={event => setPostContent(event.target.value)}
+                        rows={22}
+                        placeholder="在这里编写 Markdown 文章..."
+                        style={{
+                          width: '100%',
+                          fontFamily: 'monospace',
+                          lineHeight: '1.7',
+                          resize: 'vertical'
+                        }}
+                      />
+                    </label>
+
+                    <div style={{
+                      display: 'flex',
+                      gap: '12px',
+                      justifyContent: 'flex-end'
+                    }}>
+                      <button
+                        className="text-button"
+                        onClick={() => setEditingPost(null)}
+                        disabled={postSaving}
+                      >
+                        取消
+                      </button>
+                      <button
+                        className="text-button"
+                        onClick={savePost}
+                        disabled={postSaving}
+                      >
+                        {postSaving ? '保存中...' : '保存文章'}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="panel-heading">
+                    <div>
+                      <h2>文章管理</h2>
+                      <p>管理 GitHub 仓库中的 Markdown 文章</p>
+                    </div>
+                    <div className="panel-actions">
+                      <button
+                        className="text-button"
+                        onClick={loadPosts}
+                        disabled={postsLoading}
+                      >
+                        {postsLoading ? '刷新中...' : '刷新'}
+                      </button>
+                      <button
+                        className="text-button"
+                        onClick={openNewPost}
+                      >
+                        + 新建文章
+                      </button>
+                    </div>
+                  </div>
+
+                  {postsMessage && <p>{postsMessage}</p>}
+
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>文章标题</th>
+                          <th>分类</th>
+                          <th>日期</th>
+                          <th>状态</th>
+                          <th>操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {postsLoading ? (
+                          <tr>
+                            <td colSpan="5" className="empty-state">
+                              正在读取文章...
+                            </td>
+                          </tr>
+                        ) : posts.length === 0 ? (
+                          <tr>
+                            <td colSpan="5" className="empty-state">
+                              暂无文章，点击右上角新建文章。
+                            </td>
+                          </tr>
+                        ) : (
+                          posts.map(post => (
+                            <tr key={post.filename}>
+                              <td className="post-title">{post.title}</td>
+                              <td>{post.category}</td>
+                              <td>{post.date || '—'}</td>
+                              <td>
+                                <span className={`status ${post.status === '草稿' ? 'draft' : ''}`}>
+                                  {post.status}
+                                </span>
+                              </td>
+                              <td>
+                                <button
+                                  className="text-button"
+                                  onClick={() => openEditPost(post)}
+                                  disabled={postSaving}
+                                >
+                                  编辑
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </>
               )}
