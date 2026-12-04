@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   LayoutDashboard, FileText, Image, UserRound, Link,
   Settings, LogOut, Search, Bell, Plus, ArrowUpRight,
@@ -27,9 +27,100 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [posts] = useState(initialPosts)
   const [previewMode, setPreviewMode] = useState(false)
+  const [sessionToken, setSessionToken] = useState(
+    sessionStorage.getItem('funbyo_admin_token')
+  )
+  const [loginError, setLoginError] = useState('')
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const ticket = params.get('ticket')
+    const error = params.get('error')
+
+    if (error) {
+      setLoginError('GitHub 登录失败，请重新尝试。')
+      window.history.replaceState(null, '', window.location.pathname)
+      return
+    }
+
+    if (!ticket) return
+
+    window.history.replaceState(null, '', window.location.pathname)
+
+    fetch('https://funbyo-admin-auth.dfj1116.workers.dev/exchange', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ ticket })
+    })
+      .then(response => {
+        if (!response.ok) throw new Error('登录凭证兑换失败')
+        return response.json()
+      })
+      .then(data => {
+        sessionStorage.setItem('funbyo_admin_token', data.token)
+        setSessionToken(data.token)
+      })
+      .catch(() => {
+        setLoginError('登录验证失败，请重新登录。')
+      })
+  }, [])
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+
+  useEffect(() => {
+    if (!sessionToken) {
+      setIsAuthenticated(false)
+      return
+    }
+
+    fetch('https://funbyo-admin-auth.dfj1116.workers.dev/me', {
+      headers: {
+        Authorization: `Bearer ${sessionToken}`
+      }
+    })
+      .then(response => {
+        if (!response.ok) throw new Error('会话无效')
+        return response.json()
+      })
+      .then(data => {
+        if (data.authenticated) {
+          setIsAuthenticated(true)
+        } else {
+          throw new Error('会话无效')
+        }
+      })
+      .catch(() => {
+        sessionStorage.removeItem('funbyo_admin_token')
+        setSessionToken(null)
+        setIsAuthenticated(false)
+      })
+  }, [sessionToken])
+  const handleLogout = async () => {
+    try {
+      if (sessionToken) {
+        await fetch(
+          'https://funbyo-admin-auth.dfj1116.workers.dev/logout',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${sessionToken}`
+            }
+          }
+        )
+      }
+    } catch (error) {
+      console.error('注销请求失败：', error)
+    } finally {
+      sessionStorage.removeItem('funbyo_admin_token')
+      setSessionToken(null)
+      setIsAuthenticated(false)
+      setPreviewMode(false)
+    }
+  }
 
   // 未进入预览模式时，显示登录页面
-  if (!previewMode) {
+  if (!isAuthenticated && !previewMode) {
     return (
       <div className="login-page">
         <div className="login-card">
@@ -40,14 +131,20 @@ function App() {
           <h1>欢迎回来</h1>
           <p>登录以管理你的个人博客</p>
 
-          <button className="github-login" disabled>
+           <button
+            className="github-login"
+            onClick={() => {
+              window.location.href =
+                'https://funbyo-admin-auth.dfj1116.workers.dev/login'
+            }}
+          >
             <span>◉</span>
             使用 GitHub 登录
           </button>
 
           <div className="login-hint">
-            GitHub OAuth 尚未配置
-          </div>
+  {loginError || '使用 GitHub 账号安全登录'}
+</div>
 
           <button
             className="preview-login"
@@ -128,6 +225,14 @@ function App() {
               <Eye size={16}/> 访问博客 <ArrowUpRight size={14}/>
             </a>
             <button className="icon-button" aria-label="通知"><Bell size={18}/></button>
+            <button
+              className="icon-button"
+              aria-label="退出登录"
+              title="退出登录"
+              onClick={handleLogout}
+            >
+              <LogOut size={18}/>
+            </button>
             <div className="top-avatar">F</div>
           </div>
         </header>
