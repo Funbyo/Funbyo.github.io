@@ -709,8 +709,14 @@ useEffect(() => {
               <h1>{active === '仪表盘' ? '欢迎回来！' : active}</h1>
               <p>管理你的博客内容，记录每一次成长。</p>
             </div>
-            <button className="primary-button" onClick={() => setActive('文章管理')}>
-              <Plus size={17}/> 新建文章
+            <button
+              className="primary-button"
+              onClick={() => {
+                setActive('文章管理')
+                openNewPost()
+              }}
+            >
+              <Plus size={17} /> 新建文章
             </button>
           </div>
 
