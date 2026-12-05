@@ -23,6 +23,7 @@ menu:
   分类: /categories/ || fas fa-folder-open
   标签: /tags/ || fas fa-tags
   关于: /about/ || fas fa-user
+  管理后台: /admin/ || fas fa-user-shield
 # --------------------------------------
 # Code Blocks Settings
 # --------------------------------------
