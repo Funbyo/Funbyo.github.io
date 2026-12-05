@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react'
-import { parseDocument } from 'yaml'
+import { parseDocument, stringify } from 'yaml'
 import {
   LayoutDashboard, FileText, Image, UserRound, Link,
   Settings, LogOut, Search, Bell, Plus, ArrowUpRight,
@@ -23,6 +23,108 @@ const navigation = [
   { name: '网站设置', icon: Settings },
 ]
 
+// 获取北京时间，格式：YYYY-MM-DD HH:mm:ss
+function getBeijingTime() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).format(new Date()).replace(' ', ' ')
+}
+
+// 解析已有 Markdown 文章
+function parseArticle(content) {
+  const match = content.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/)
+
+  let metadata = {}
+  let body = content
+
+  if (match) {
+    const doc = parseDocument(match[1])
+    metadata = doc.toJS() || {}
+    body = content.slice(match[0].length)
+  }
+
+  const headingMatch = body.match(/^# (.+)$/m)
+  const heading = headingMatch ? headingMatch[1].trim() : ''
+
+  const articleBody = headingMatch
+    ? body.slice(headingMatch.index + headingMatch[0].length).trim()
+    : body.trim()
+
+  const categories = metadata.categories || metadata.category || []
+  const category = Array.isArray(categories)
+    ? categories.join(' / ')
+    : String(categories || '未分类')
+
+  const tags = metadata.tags || []
+  const tagText = Array.isArray(tags)
+    ? tags.join(', ')
+    : String(tags || '')
+
+  return {
+    title: String(metadata.title || ''),
+    date: metadata.date instanceof Date
+      ? formatArticleDate(metadata.date)
+      : String(metadata.date || ''),
+    category,
+    tags: tagText,
+    heading,
+    body: articleBody
+  }
+}
+
+// 将日期统一格式化为北京时间
+function formatArticleDate(date) {
+  const value = date instanceof Date ? date : new Date(date)
+
+  if (Number.isNaN(value.getTime())) return ''
+
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).format(value)
+}
+
+// 生成 Markdown 文章
+function generateArticleMarkdown(article) {
+  const categories = article.category
+    .split('/')
+    .map(item => item.trim())
+    .filter(Boolean)
+
+  const tags = article.tags
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+
+  const frontMatter = {
+    title: article.title,
+    date: article.date,
+    categories: categories.length ? categories : ['未分类'],
+    tags
+  }
+
+  return `---
+${stringify(frontMatter)}---
+
+# ${article.heading || article.title}
+
+${article.body}
+`
+}
+
 function App() {
   const [active, setActive] = useState('仪表盘')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -38,6 +140,13 @@ function App() {
   const [postFilename, setPostFilename] = useState('')
   const [postSha, setPostSha] = useState('')
   const [previewMode, setPreviewMode] = useState(false)
+  // 文章结构化编辑字段
+  const [articleTitle, setArticleTitle] = useState('')
+  const [articleDate, setArticleDate] = useState('')
+  const [articleCategory, setArticleCategory] = useState('未分类')
+  const [articleTags, setArticleTags] = useState('')
+  const [articleHeading, setArticleHeading] = useState('')
+  const [articleBody, setArticleBody] = useState('')
   const [sessionToken, setSessionToken] = useState(
     sessionStorage.getItem('funbyo_admin_token')
   )
@@ -158,27 +267,25 @@ function App() {
   }
 
   // 新建文章
+
   const openNewPost = () => {
     setEditingPost('new')
     setPostTitle('')
     setPostFilename('')
     setPostSha('')
-    setPostContent(`---
-title: 
-date: ${new Date().toISOString().slice(0, 10)} 00:00:00
-categories:
-  - 未分类
-tags:
----
 
-# 新文章
+    setArticleTitle('')
+    setArticleDate(getBeijingTime())
+    setArticleCategory('未分类')
+    setArticleTags('')
+    setArticleHeading('新文章')
+    setArticleBody('')
 
-在这里开始写作...
-`)
     setPostsMessage('')
   }  
 
   // 读取已有文章
+  
   const openEditPost = async (post) => {
     if (!sessionToken) return
 
@@ -201,17 +308,28 @@ tags:
         throw new Error(data.error || '读取文章失败')
       }
 
+      const article = parseArticle(data.content)
+
       setEditingPost('edit')
-      setPostTitle(post.title)
+      setPostTitle(article.title)
       setPostFilename(post.filename)
       setPostSha(data.sha)
-      setPostContent(data.content)
+
+      setArticleTitle(article.title)
+      setArticleDate(article.date)
+      setArticleCategory(article.category)
+      setArticleTags(article.tags)
+      setArticleHeading(article.heading)
+      setArticleBody(article.body)
+
+      setPostsMessage('')
     } catch (error) {
       setPostsMessage(`打开文章失败：${error.message}`)
     } finally {
       setPostSaving(false)
     }
   }
+
 
   // 删除文章
   const deletePost = async (post) => {
@@ -271,10 +389,29 @@ tags:
       return
     }
 
-    if (!postContent.trim()) {
-      setPostsMessage('文章内容不能为空。')
+    if (!articleTitle.trim()) {
+      setPostsMessage('请填写文章标题。')
       return
     }
+
+    if (!articleDate.trim()) {
+      setPostsMessage('请填写文章日期。')
+      return
+    }
+
+    if (!articleHeading.trim()) {
+      setPostsMessage('请填写正文标题。')
+      return
+    }
+
+    const markdownContent = generateArticleMarkdown({
+      title: articleTitle.trim(),
+      date: articleDate.trim(),
+      category: articleCategory,
+      tags: articleTags,
+      heading: articleHeading.trim(),
+      body: articleBody
+    })
 
     setPostSaving(true)
     setPostsMessage('')
@@ -292,7 +429,7 @@ tags:
           },
           body: JSON.stringify({
             filename: postFilename.trim(),
-            content: postContent,
+            content: markdownContent,
             ...(isNew ? {} : { sha: postSha })
           })
         }
@@ -644,8 +781,10 @@ useEffect(() => {
            <button
             className="github-login"
             onClick={() => {
+              const returnTo = `${window.location.origin}/admin/`
+
               window.location.href =
-                'https://funbyo-admin-auth.dfj1116.workers.dev/login'
+                `https://funbyo-admin-auth.dfj1116.workers.dev/login?return_to=${encodeURIComponent(returnTo)}`
             }}
           >
             <span>◉</span>
@@ -961,12 +1100,57 @@ useEffect(() => {
                     </label>
 
                     <label>
-                      <strong>Markdown 正文</strong>
+                      <strong>文章标题</strong>
+                      <input
+                        value={articleTitle}
+                        onChange={event => setArticleTitle(event.target.value)}
+                        placeholder="请输入文章标题"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>发布日期（北京时间）</strong>
+                      <input
+                        value={articleDate}
+                        onChange={event => setArticleDate(event.target.value)}
+                        placeholder="2026-12-05 15:30:00"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>文章分类</strong>
+                      <input
+                        value={articleCategory}
+                        onChange={event => setArticleCategory(event.target.value)}
+                        placeholder="多个分类用 / 分隔"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>文章标签</strong>
+                      <input
+                        value={articleTags}
+                        onChange={event => setArticleTags(event.target.value)}
+                        placeholder="多个标签用英文逗号分隔"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>正文标题</strong>
+                      <input
+                        value={articleHeading}
+                        onChange={event => setArticleHeading(event.target.value)}
+                        placeholder="请输入正文标题"
+                      />
+                    </label>
+
+                    <label>
+                      <strong>正文内容（支持 Markdown）</strong>
                       <textarea
-                        value={postContent}
-                        onChange={event => setPostContent(event.target.value)}
-                        rows={22}
-                        placeholder="在这里编写 Markdown 文章..."
+                        value={articleBody}
+                        onChange={event => setArticleBody(event.target.value)}
+                        rows={18}
+                        placeholder="在这里开始写作，支持 Markdown 语法..."
                         style={{
                           width: '100%',
                           fontFamily: 'monospace',
@@ -975,6 +1159,7 @@ useEffect(() => {
                         }}
                       />
                     </label>
+
 
                     <div style={{
                       display: 'flex',
