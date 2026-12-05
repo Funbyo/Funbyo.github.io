@@ -32,6 +32,7 @@ function App() {
   const [postsMessage, setPostsMessage] = useState('')
   const [editingPost, setEditingPost] = useState(null)
   const [postSaving, setPostSaving] = useState(false)
+  const [postDeleting, setPostDeleting] = useState(false)
   const [postTitle, setPostTitle] = useState('')
   const [postContent, setPostContent] = useState('')
   const [postFilename, setPostFilename] = useState('')
@@ -209,6 +210,50 @@ tags:
       setPostsMessage(`打开文章失败：${error.message}`)
     } finally {
       setPostSaving(false)
+    }
+  }
+
+  // 删除文章
+  const deletePost = async (post) => {
+    if (!sessionToken || postDeleting) return
+
+    const confirmed = window.confirm(
+      `确定要删除文章「${post.title}」吗？\n\n删除后，这篇文章的 Markdown 源文件将从 GitHub 仓库中移除。`
+    )
+
+    if (!confirmed) return
+
+    setPostDeleting(true)
+    setPostsMessage('')
+
+    try {
+      const response = await fetch(
+        'https://funbyo-admin-auth.dfj1116.workers.dev/repo/post',
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${sessionToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            filename: post.filename,
+            sha: post.sha
+          })
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || '删除文章失败')
+      }
+
+      setPostsMessage(`文章「${post.title}」已删除。`)
+      await loadPosts()
+    } catch (error) {
+      setPostsMessage(`删除文章失败：${error.message}`)
+    } finally {
+      setPostDeleting(false)
     }
   }
 
@@ -1014,14 +1059,29 @@ useEffect(() => {
                                   {post.status}
                                 </span>
                               </td>
+
                               <td>
-                                <button
-                                  className="text-button"
-                                  onClick={() => openEditPost(post)}
-                                  disabled={postSaving}
-                                >
-                                  编辑
-                                </button>
+                                <div style={{
+                                  display: 'flex',
+                                  gap: '10px',
+                                  alignItems: 'center'
+                                }}>
+                                  <button
+                                    className="text-button"
+                                    onClick={() => openEditPost(post)}
+                                    disabled={postSaving || postDeleting}
+                                  >
+                                    编辑
+                                  </button>
+                                  <button
+                                    className="text-button"
+                                    onClick={() => deletePost(post)}
+                                    disabled={postSaving || postDeleting}
+                                    style={{ color: '#e05252' }}
+                                  >
+                                    {postDeleting ? '删除中...' : '删除'}
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))
