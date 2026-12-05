@@ -32,7 +32,7 @@ function App() {
   const [postsMessage, setPostsMessage] = useState('')
   const [editingPost, setEditingPost] = useState(null)
   const [postSaving, setPostSaving] = useState(false)
-  const [postDeleting, setPostDeleting] = useState(false)
+  const [postDeleting, setPostDeleting] = useState(null)
   const [postTitle, setPostTitle] = useState('')
   const [postContent, setPostContent] = useState('')
   const [postFilename, setPostFilename] = useState('')
@@ -223,7 +223,7 @@ tags:
 
     if (!confirmed) return
 
-    setPostDeleting(true)
+    setPostDeleting(post.filename)
     setPostsMessage('')
 
     try {
@@ -253,7 +253,7 @@ tags:
     } catch (error) {
       setPostsMessage(`删除文章失败：${error.message}`)
     } finally {
-      setPostDeleting(false)
+      setPostDeleting(null)
     }
   }
 
@@ -1079,7 +1079,7 @@ useEffect(() => {
                                     disabled={postSaving || postDeleting}
                                     style={{ color: '#e05252' }}
                                   >
-                                    {postDeleting ? '删除中...' : '删除'}
+                                    {postDeleting === post.filename ? '删除中...' : '删除'}
                                   </button>
                                 </div>
                               </td>
