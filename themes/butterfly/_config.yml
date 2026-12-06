@@ -283,7 +283,7 @@ aside:
     category: true
   card_author:
     enable: true
-    description: 重庆大学在读本科生，关注计算机、软件开发与网络技术。hahaha
+    description: 西南某大学在读本科生，关注计算机、软件开发与网络技术。
     button:
       enable: true
       icon: fab fa-github
