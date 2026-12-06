@@ -214,15 +214,6 @@ function App() {
   const [profileSaving, setProfileSaving] = useState(false)
   const [profileMessage, setProfileMessage] = useState('')
 
-      // 标签库管理状态
-  const [tagLibrary, setTagLibrary] = useState([])
-  const [tagLibrarySha, setTagLibrarySha] = useState(null)
-  const [tagNameInput, setTagNameInput] = useState('')
-  const [showTagAddInput, setShowTagAddInput] = useState(false)
-  const [tagLibraryLoading, setTagLibraryLoading] = useState(false)
-  const [tagSaving, setTagSaving] = useState(false)
-  const [tagAddMessage, setTagAddMessage] = useState('')
-  
   // 从已有文章中提取不重复的分类
   const existingCategories = [
     ...new Set(
@@ -238,16 +229,8 @@ function App() {
       posts.flatMap(post => post.tags || [])
     )
   ].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-  // 标签管理：合并标签库和文章中已有的标签
-  const allTags = [
-    ...new Set([
-      ...tagLibrary,
-      ...existingTags
-    ])
-  ].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-
-  // 统计每个标签使用的文章数量
-  const tagStats = allTags.map(tag => ({
+    // 标签管理：统计每个标签使用的文章数量
+  const tagStats = existingTags.map(tag => ({
     name: tag,
     count: posts.filter(post =>
       (post.tags || []).includes(tag)
@@ -260,14 +243,12 @@ function App() {
   const [tagDeleting, setTagDeleting] = useState('')
   const [tagDeleteMessage, setTagDeleteMessage] = useState('')
 
-
   const filteredTags = tagStats.filter(tag =>
     tag.name.toLowerCase().includes(tagSearch.trim().toLowerCase())
   )
     // 合并已有标签和当前文章中新添加的标签
   const availableTags = [
     ...new Set([
-      ...tagLibrary,
       ...existingTags,
       ...articleTags
         .split(',')
@@ -369,111 +350,6 @@ function App() {
     } finally {
       setPostsLoading(false)
     }
-  }  
-  // 从 GitHub 读取标签库
-  const loadTagLibrary = async () => {
-    if (!sessionToken) return
-
-    setTagLibraryLoading(true)
-    setTagAddMessage('')
-
-    try {
-      const response = await fetch(
-        'https://funbyo-admin-auth.dfj1116.workers.dev/repo/tags',
-        {
-          headers: {
-            Authorization: `Bearer ${sessionToken}`
-          }
-        }
-      )
-
-      const data = await response.json()
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || '读取标签库失败')
-      }
-
-      const parsedTags = parseDocument(data.content)
-      const tags = parsedTags.toJS() || []
-
-      if (
-        !Array.isArray(tags) ||
-        !tags.every(tag => typeof tag === 'string')
-      ) {
-        throw new Error('标签库格式不正确')
-      }
-
-      setTagLibrary([...new Set(tags)])
-      setTagLibrarySha(data.sha || null)
-
-    } catch (error) {
-      setTagAddMessage(`读取标签库失败：${error.message}`)
-    } finally {
-      setTagLibraryLoading(false)
-    }
-  }
-    // 保存标签库到 GitHub
-  const saveTagLibrary = async nextTags => {
-    if (!sessionToken) return
-
-    setTagSaving(true)
-    setTagAddMessage('')
-
-    try {
-      const response = await fetch(
-        'https://funbyo-admin-auth.dfj1116.workers.dev/repo/tags',
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${sessionToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            content: JSON.stringify(nextTags),
-            sha: tagLibrarySha
-          })
-        }
-      )
-
-      const data = await response.json()
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || '保存标签库失败')
-      }
-
-      setTagLibrary(nextTags)
-      setTagLibrarySha(data.sha)
-      setTagAddMessage('标签库保存成功！')
-
-    } catch (error) {
-      setTagAddMessage(`保存失败：${error.message}`)
-      throw error
-    } finally {
-      setTagSaving(false)
-    }
-  }
-
-  // 添加新标签
-  const addTag = async () => {
-    const name = tagNameInput.trim()
-
-    if (!name) {
-      setTagAddMessage('请输入标签名称。')
-      return
-    }
-
-    if (name.length > 50) {
-      setTagAddMessage('标签名称不能超过 50 个字符。')
-      return
-    }
-
-    if (allTags.includes(name)) {
-      setTagAddMessage('这个标签已经存在。')
-      return
-    }
-
-    await saveTagLibrary([...tagLibrary, name])
-    setTagNameInput('')
   }
 
   // 新建文章
@@ -592,18 +468,15 @@ function App() {
       (post.tags || []).includes(tagName)
     )
 
-    const existsInLibrary = tagLibrary.includes(tagName)
-
-    if (affectedPosts.length === 0 && !existsInLibrary) {
-      setTagDeleteMessage('没有找到这个标签。')
+    if (affectedPosts.length === 0) {
+      setTagDeleteMessage('没有找到使用该标签的文章。')
       return
     }
 
     const confirmed = window.confirm(
       `确定要删除标签「${tagName}」吗？\n\n` +
-      `将从 ${affectedPosts.length} 篇文章中移除这个标签，` +
-      `并从标签库中删除该标签。\n\n` +
-      `不会删除文章正文。此操作无法自动撤销。`
+      `该操作将从 ${affectedPosts.length} 篇文章中移除这个标签，` +
+      `但不会删除文章正文。\n\n此操作无法自动撤销。`
     )
 
     if (!confirmed) return
@@ -668,29 +541,16 @@ function App() {
         }
       }
 
-      // 只有文章全部处理成功，才从标签库中删除
+      // 刷新文章和标签数据
+      await loadPosts()
+
       if (failures.length === 0) {
-        if (existsInLibrary) {
-          const nextTags = tagLibrary.filter(
-            tag => tag !== tagName
-          )
-
-          await saveTagLibrary(nextTags)
-        }
-
-        // 刷新文章数据
-        await loadPosts()
-
         setTagDeleteMessage(
-          `标签「${tagName}」已成功删除。\n` +
-          `已从 ${successCount} 篇文章中移除，并同步更新标签库。`
+          `标签「${tagName}」已成功从 ${successCount} 篇文章中删除。`
         )
       } else {
-        await loadPosts()
-
         setTagDeleteMessage(
           `处理完成：成功 ${successCount} 篇，失败 ${failures.length} 篇。\n` +
-          `由于部分文章删除失败，暂时保留标签库记录。\n` +
           failures.join('\n')
         )
       }
@@ -883,19 +743,16 @@ useEffect(() => {
     }
   }, [active, isAuthenticated])
   // 进入仪表盘、文章管理或标签管理时，自动读取真实文章
-    useEffect(() => {
-    if (!isAuthenticated) return
-
+  useEffect(() => {
     if (
-      active === '仪表盘' ||
-      active === '文章管理' ||
-      active === '标签管理'
+      (
+        active === '仪表盘' ||
+        active === '文章管理' ||
+        active === '标签管理'
+      ) &&
+      isAuthenticated
     ) {
       loadPosts()
-    }
-
-    if (active === '标签管理') {
-      loadTagLibrary()
     }
   }, [active, isAuthenticated])
 
@@ -1134,6 +991,13 @@ useEffect(() => {
           >
             预览管理后台
           </button>
+          <a
+            className="home-login"
+            href="https://funbyo.github.io/"
+          >
+            <ArrowUpRight size={16} />
+            返回博客主页
+          </a>
 
           <div className="login-footer">
             © 2026 Funbyo · Personal Blog
@@ -1184,8 +1048,8 @@ useEffect(() => {
           </div>
           <Settings size={17}/>
         </div>
-        <a href="https://funbyo.github.io/" target="_blank" rel="noreferrer" className="site-link">
-          <ExternalLink size={16}/> 查看博客
+        <a href="https://funbyo.github.io/" className="site-link">
+          <ExternalLink size={16}/> 返回博客主页
         </a>
       </div>
     </aside>
@@ -1879,115 +1743,15 @@ useEffect(() => {
                   <p>管理博客文章使用的标签，查看每个标签的使用情况</p>
                 </div>
 
-                {tagDeleting && (
-                  <p style={{ color: '#d9534f', margin: '12px 0' }}>
-                    正在从文章中移除标签「{tagDeleting}」，请不要关闭页面……
-                  </p>
-                )}
-
-                {tagDeleteMessage && (
-                  <p
-                    style={{
-                      color: '#687b94',
-                      margin: '12px 0',
-                      whiteSpace: 'pre-wrap',
-                      lineHeight: 1.7
-                    }}
-                  >
-                    {tagDeleteMessage}
-                  </p>
-                )}
-
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <button
-                    className="primary-button"
-                    onClick={() => setShowTagAddInput(!showTagAddInput)}
-                  >
-                    <Plus size={16} />
-                    添加标签
-                  </button>
-
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      loadPosts()
-                      loadTagLibrary()
-                    }}
-                    disabled={postsLoading || tagLibraryLoading}
-                  >
-                    {postsLoading || tagLibraryLoading ? '读取中...' : '刷新标签'}
-                  </button>
-                </div>
+                <button
+                  className="text-button"
+                  onClick={loadPosts}
+                  disabled={postsLoading}
+                >
+                  {postsLoading ? '读取中...' : '刷新标签'}
+                </button>
               </div>
-              {/* 添加标签 */}
-              {showTagAddInput && (
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: '10px',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    marginBottom: '24px',
-                    padding: '16px',
-                    background: 'var(--card-bg, #f8f9fb)',
-                    border: '1px solid var(--border-color, #ddd)',
-                    borderRadius: '10px'
-                  }}
-                >
-                  <input
-                    type="text"
-                    value={tagNameInput}
-                    onChange={event => setTagNameInput(event.target.value)}
-                    onKeyDown={event => {
-                      if (event.key === 'Enter') addTag()
-                    }}
-                    placeholder="输入新标签名称（最多 50 个字符）"
-                    maxLength={50}
-                    style={{
-                      flex: '1',
-                      minWidth: '200px',
-                      height: '42px',
-                      padding: '0 14px',
-                      boxSizing: 'border-box',
-                      border: '1px solid var(--border-color, #ddd)',
-                      borderRadius: '8px',
-                      fontSize: '14px'
-                    }}
-                  />
 
-                  <button
-                    className="primary-button"
-                    onClick={addTag}
-                    disabled={tagSaving}
-                  >
-                    {tagSaving ? '保存中...' : '确认添加'}
-                  </button>
-
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      setShowTagAddInput(false)
-                      setTagNameInput('')
-                      setTagAddMessage('')
-                    }}
-                    disabled={tagSaving}
-                  >
-                    取消
-                  </button>
-                </div>
-              )}
-
-              {tagAddMessage && (
-                <p
-                  style={{
-                    color: tagAddMessage.includes('失败') ? '#d9534f' : '#687b94',
-                    margin: '0 0 18px',
-                    lineHeight: 1.7
-                  }}
-                >
-                  {tagAddMessage}
-                </p>
-              )}
               {/* 标签统计 */}
               <div
                 style={{
@@ -2061,18 +1825,18 @@ useEffect(() => {
                           <td>{tag.count} 篇</td>
 
                           <td>
-                            <button
-                              className="text-button"
-                              style={{
-                                color: '#d9534f',
-                                cursor: tagDeleting ? 'not-allowed' : 'pointer'
-                              }}
-                              onClick={() => deleteTagGlobally(tag.name)}
-                              disabled={Boolean(tagDeleting)}
-                            >
-                              {tagDeleting === tag.name ? '删除中...' : '删除'}
-                            </button>
-                          </td>
+  			      <button
+    				   className="text-button"
+    				   style={{
+      				      color: '#d9534f',
+                                      cursor: tagDeleting ? 'not-allowed' : 'pointer'
+                                   }}
+    onClick={() => deleteTagGlobally(tag.name)}
+    disabled={Boolean(tagDeleting)}
+  >
+    {tagDeleting === tag.name ? '删除中...' : '删除'}
+  </button>
+			</td>
                         </tr>
                       ))}
                     </tbody>
