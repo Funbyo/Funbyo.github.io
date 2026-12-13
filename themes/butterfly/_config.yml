@@ -1069,6 +1069,23 @@ inject:
       update(){const
       max=document.documentElement.scrollHeight-window.innerHeight;const
       progress=max>0?window.scrollY/max*100:0;bar.style.width=progress+"%"}window.addEventListener("scroll",update,{passive:true});window.addEventListener("resize",update);update()});</script>'
+    - '<script>
+      (function(){
+        if(location.pathname.startsWith("/admin/"))return;
+        let visitorId=localStorage.getItem("funbyo_visitor_id");
+        if(!visitorId){
+          visitorId=crypto.randomUUID();
+          localStorage.setItem("funbyo_visitor_id",visitorId);
+        }
+        fetch("https://funbyo-admin-auth.dfj1116.workers.dev/visit",{
+          method:"POST",
+          headers:{"Content-Type":"text/plain"},
+          body:JSON.stringify({visitorId:visitorId})
+        }).catch(function(error){
+          console.error("Visitor tracking failed:",error);
+        });
+      })();
+      </script>'
     # - <script src="xxxx"></script>
 
     # CDN Settings
