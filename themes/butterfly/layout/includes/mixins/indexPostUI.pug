@@ -110,7 +110,35 @@ mixin indexPostUI()
             //- Display the article introduction on homepage
             - const content = postDesc(article)
             if content
-              .content!=content
+              -
+                const manualDescription = typeof article.description === 'string' ? article.description : ''
+                const descriptionLines = manualDescription.replace(/&#10;/gi, '\n').split(/\r?\n/)
+                const headingMatch = String(article.content || '').match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i)
+                const articleHeading = headingMatch
+                  ? headingMatch[1].replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim()
+                  : ''
+  
+                let summaryHeading = ''
+                let summaryBody = ''
+
+                if (manualDescription && descriptionLines.length > 1) {
+                  summaryHeading = descriptionLines.shift().trim()
+                  summaryBody = descriptionLines.join(' ').trim()
+                } else if (articleHeading) {
+                  summaryHeading = articleHeading
+                  summaryBody = String(content).trim()
+                } else {
+                  summaryBody = String(content).trim()
+                }
+
+                if (summaryHeading && summaryBody.startsWith(summaryHeading)) {
+                  summaryBody = summaryBody.slice(summaryHeading.length).trim()
+                }
+              .content
+                if summaryHeading
+                  .content-heading= summaryHeading
+                .content-body(class=summaryHeading ? 'has-heading' : 'no-heading')= summaryBody
+
 
         if theme.ad && theme.ad.index
           if (index + 1) % 3 === 0
