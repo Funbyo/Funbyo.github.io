@@ -181,7 +181,7 @@ index_layout: 3
 # 3: auto_excerpt (default)
 # false: do not show the article introduction
 index_post_content:
-  method: 3
+  method: 2
   # If you set method to 2 or 3, the length need to config
   length: 500
 
@@ -1062,6 +1062,7 @@ inject:
     # - <link rel="stylesheet" href="/xxx.css">
     - '<style>#page-header.full_page{background:#fff!important;height:300px!important}#page-header.full_page
       #site-title{color:#333!important}</style>'
+    - '<link rel="stylesheet" href="/css/custom.css">'
   bottom:
     - '<script>document.addEventListener("DOMContentLoaded",function(){const
       bar=document.createElement("div");bar.id="reading-progress";document.body.appendChild(bar);function
