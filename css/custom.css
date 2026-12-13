@@ -1,0 +1,43 @@
+/* 文章正文标题间距优化 */
+#article-container .post-content h1,
+#article-container .post-content h2,
+#article-container .post-content h3,
+#article-container .post-content h4,
+#article-container .post-content h5,
+#article-container .post-content h6 {
+  margin-top: 1.2em;
+  margin-bottom: 0.8em;
+  line-height: 1.5;
+}
+/* 首页文章摘要：标题与正文分开显示 */
+.recent-post-item .content {
+  display: block !important;
+  overflow: visible !important;
+  -webkit-line-clamp: unset !important;
+  white-space: normal;
+}
+
+/* 摘要标题：固定一行 */
+.recent-post-item .content-heading {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+/* 摘要正文：默认最多三行 */
+.recent-post-item .content-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  line-height: 1.7;
+}
+
+/* 有标题时，正文最多两行 */
+.recent-post-item .content-body.has-heading {
+  -webkit-line-clamp: 2;
+}
