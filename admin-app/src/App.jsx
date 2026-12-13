@@ -189,6 +189,13 @@ function App() {
   const [sessionToken, setSessionToken] = useState(
     sessionStorage.getItem('funbyo_admin_token')
   )
+    // 博客访问统计
+  const [visitorStats, setVisitorStats] = useState({
+    today: 0,
+    yesterday: 0
+  })
+  const [visitorStatsLoading, setVisitorStatsLoading] = useState(false)
+  const [visitorStatsError, setVisitorStatsError] = useState('')
   const [loginError, setLoginError] = useState('')
   const [siteConfig, setSiteConfig] = useState('')
   const [configSha, setConfigSha] = useState('')
@@ -933,6 +940,42 @@ useEffect(() => {
         setIsAuthenticated(false)
       })
   }, [sessionToken])
+  // 登录成功后读取最近两天的访客统计
+  useEffect(() => {
+    if (!sessionToken || !isAuthenticated) return
+
+    setVisitorStatsLoading(true)
+    setVisitorStatsError('')
+
+    fetch('https://funbyo-admin-auth.dfj1116.workers.dev/stats/visitors', {
+      headers: {
+        Authorization: `Bearer ${sessionToken}`
+      }
+    })
+      .then(response => {
+        if (!response.ok) {
+          throw new Error('访客统计读取失败')
+        }
+        return response.json()
+      })
+      .then(data => {
+        if (!data.success) {
+          throw new Error('访客统计数据异常')
+        }
+
+        setVisitorStats({
+          today: data.today,
+          yesterday: data.yesterday
+        })
+      })
+      .catch(error => {
+        console.error('访客统计读取失败：', error)
+        setVisitorStatsError('暂时无法读取访客统计')
+      })
+      .finally(() => {
+        setVisitorStatsLoading(false)
+      })
+  }, [sessionToken, isAuthenticated])
   const handleLogout = async () => {
     try {
       if (sessionToken) {
@@ -1123,10 +1166,25 @@ useEffect(() => {
 </div>
                   <div className="stat-foot">尚未发布的内容</div>
                 </div>
-                <div className="stat-card">
-                  <div className="stat-top"><span>博客访问</span><ArrowUpRight size={19}/></div>
-                  <div className="stat-number">—</div>
-                  <div className="stat-foot">尚未接入访问统计</div>
+                      <div className="stat-card">
+                  <div className="stat-top">
+                    <span>博客访问</span>
+                    <ArrowUpRight size={19}/>
+                  </div>
+                  <div className="stat-number">
+                    {visitorStatsLoading
+                      ? '…'
+                      : visitorStatsError
+                        ? '—'
+                        : visitorStats.today.toString().padStart(2, '0')}
+                  </div>
+                  <div className="stat-foot">
+                    {visitorStatsError
+                      ? visitorStatsError
+                      : visitorStatsLoading
+                        ? '正在加载访客数据…'
+                        : `今日访客 · 昨日 ${visitorStats.yesterday} 人`}
+                  </div>
                 </div>
               </section>
 
